@@ -1,0 +1,31 @@
+import {describe,it,expect,vi,afterEach} from 'vitest';
+import request from 'supertest';
+import {PDFDocument} from 'pdf-lib';
+import {readdirSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {app} from './app.js';
+
+const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/2ioAAAAASUVORK5CYII=','base64');
+afterEach(()=>vi.unstubAllEnvs());
+describe('document upload lifecycle',()=>{
+  it('accepts an image through memory storage and rejects it clearly when no secret is configured',async()=>{
+    vi.stubEnv('OPENAI_API_KEY','');
+    const before=readdirSync(tmpdir()).sort();
+    const r=await request(app).post('/api/analyze?lang=ru').attach('document',png,{filename:'receipt.png',contentType:'image/png'});
+    expect(r.status).toBe(503);expect(r.body.error).toMatch(/OPENAI_API_KEY/);
+    expect(readdirSync(tmpdir()).sort()).toEqual(before);
+  });
+  it('rejects a file with a misleading MIME type',async()=>{
+    const r=await request(app).post('/api/analyze').attach('document',Buffer.from('not a png'),{filename:'x.png',contentType:'image/png'});
+    expect(r.status).toBe(415);
+  });
+  it('rejects PDFs above the page limit without storing them',async()=>{
+    const pdf=await PDFDocument.create();pdf.addPage();pdf.addPage();pdf.addPage();
+    const r=await request(app).post('/api/analyze?lang=uz').attach('document',Buffer.from(await pdf.save()),{filename:'letter.pdf',contentType:'application/pdf'});
+    expect(r.status).toBe(413);expect(r.body.error).toContain('2');
+  });
+  it('rejects unsupported types before AI processing',async()=>{
+    const r=await request(app).post('/api/analyze').attach('document',Buffer.from('plain'),{filename:'note.txt',contentType:'text/plain'});
+    expect([400,415]).toContain(r.status);
+  });
+});
