@@ -15,6 +15,9 @@ describe('AI provider configuration',()=>{
   it('uses a direct OpenAI key for local development',()=>{
     expect(aiConfiguration({OPENAI_API_KEY:'local-key'} as NodeJS.ProcessEnv)).toEqual({apiKey:'local-key'});
   });
+  it('uses the standard Netlify OpenAI key and gateway URL pair',()=>{
+    expect(aiConfiguration({OPENAI_API_KEY:'gateway-key',OPENAI_BASE_URL:'https://gateway.test'} as NodeJS.ProcessEnv)).toEqual({apiKey:'gateway-key',baseURL:'https://gateway.test'});
+  });
   it('reports missing configuration if neither provider is configured',()=>{
     expect(aiConfiguration({} as NodeJS.ProcessEnv)).toBeNull();
   });

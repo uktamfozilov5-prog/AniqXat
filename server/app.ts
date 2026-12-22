@@ -41,7 +41,8 @@ export function aiConfiguration(env:NodeJS.ProcessEnv=process.env):{apiKey:strin
   const gatewayURL=env.NETLIFY_AI_GATEWAY_URL;
   if(gatewayKey&&gatewayURL)return {apiKey:gatewayKey,baseURL:gatewayURL};
   const directKey=env.OPENAI_API_KEY;
-  return directKey?{apiKey:directKey}:null;
+  const openaiBaseURL=env.OPENAI_BASE_URL;
+  return directKey?{apiKey:directKey,...(openaiBaseURL?{baseURL:openaiBaseURL}:{})}:null;
 }
 function missingAIConfiguration(lang:string){return lang==='uz'?'Netlify AI Gateway topilmadi; uni yoqing yoki OPENAI_API_KEY sozlang.':'\u041d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d Netlify AI Gateway. \u0412\u043a\u043b\u044e\u0447\u0438\u0442\u0435 \u0435\u0433\u043e \u0438\u043b\u0438 \u0437\u0430\u0434\u0430\u0439\u0442\u0435 OPENAI_API_KEY.';}
 function errorText(code:string,lang:string){const uz=lang==='uz';const m:Record<string,[string,string]>={API_KEY:['Сервис пока не настроен: добавьте OPENAI_API_KEY на сервере.','Xizmat sozlanmagan: serverga OPENAI_API_KEY qo‘shing.'],INVALID_KEY:['OpenAI отклонил API-ключ. Проверьте значение OPENAI_API_KEY в Netlify.','OpenAI API kalitini qabul qilmadi. Netlify dagi OPENAI_API_KEY qiymatini tekshiring.'],API_CREDITS:['OpenAI не принял запрос из-за лимита или оплаты. Проверьте Usage и Billing проекта API.','OpenAI limit yoki to‘lov sababli so‘rovni rad etdi. API loyihasidagi Usage va Billing bo‘limlarini tekshiring.'],MODEL_ACCESS:['У API-проекта нет доступа к модели. Проверьте настройки проекта OpenAI.','API loyihasida modelga ruxsat yo‘q. OpenAI loyiha sozlamalarini tekshiring.'],MODEL_NOT_FOUND:['Модель не найдена. Проверьте переменную OPENAI_MODEL в Netlify.','Model topilmadi. Netlify dagi OPENAI_MODEL qiymatini tekshiring.'],API_TIMEOUT:['Анализ занял слишком много времени. Попробуйте фото или PDF покороче.','Tahlil juda uzoq davom etdi. Qisqaroq rasm yoki PDF ni sinab ko‘ring.'],API_FAILURE:['OpenAI временно не ответил. Попробуйте позже.','OpenAI vaqtincha javob bermadi. Keyinroq urinib ko‘ring.'],MODEL_RESPONSE:['Модель вернула пустой или неподходящий ответ. Попробуйте ещё раз.','Model bo‘sh yoki mos kelmagan javob qaytardi. Qayta urinib ko‘ring.'],BUDGET:['Дневной лимит анализа исчерпан. Попробуйте завтра.','Kunlik tahlil limiti tugadi. Ertaga urinib ko‘ring.'],PDF:['PDF повреждён или не читается.','PDF buzilgan yoki o‘qib bo‘lmadi.'],PAGES:['В PDF можно загрузить не более 2 страниц.','PDF ko‘pi bilan 2 sahifadan iborat bo‘lishi kerak.'],TYPE:['Поддерживаются только JPG, PNG и PDF.','Faqat JPG, PNG va PDF qabul qilinadi.'],FILE:['Файл не прошёл проверку. Попробуйте другой файл.','Fayl tekshiruvdan o‘tmadi. Boshqa faylni sinab ko‘ring.'],RATE_LIMIT:['Слишком много запросов. Подождите минуту.','So‘rovlar ko‘p. Bir daqiqa kuting.']};return (m[code]??['Не удалось обработать файл. Попробуйте ещё раз.','Faylni ishlab bo‘lmadi. Qayta urinib ko‘ring.'])[uz?1:0];}
@@ -60,7 +61,7 @@ export function classifyOpenAIError(error:unknown):string{
   return 'API_FAILURE';
 }
 
-app.get('/api/health',(_req,res)=>res.json({ok:true}));
+app.get('/api/health',(_req,res)=>res.json({ok:true,ai:{gatewayKey:Boolean(process.env.NETLIFY_AI_GATEWAY_KEY),gatewayUrl:Boolean(process.env.NETLIFY_AI_GATEWAY_URL),openaiKey:Boolean(process.env.OPENAI_API_KEY),openaiBaseUrl:Boolean(process.env.OPENAI_BASE_URL)}}));
 app.post('/api/analyze',ipLimit,(req,res)=>{
   const lang=langs.safeParse(req.query.lang).success?String(req.query.lang):'ru';
   upload.single('document')(req,res,async err=>{
