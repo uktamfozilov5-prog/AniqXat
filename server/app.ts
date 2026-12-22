@@ -61,6 +61,38 @@ export function classifyOpenAIError(error:unknown):string{
   return 'API_FAILURE';
 }
 
+
+// ---- Gemini (Google AI Studio) native API: used when OPENAI_BASE_URL points to generativelanguage.googleapis.com ----
+const geminiSchema={type:'OBJECT',required:['documentType','sender','amount','deadline','explanation','actions','readable'],propertyOrdering:['documentType','sender','amount','deadline','explanation','actions','readable'],properties:{documentType:{type:'STRING'},sender:{type:'STRING'},amount:{type:'STRING'},deadline:{type:'STRING'},explanation:{type:'STRING'},actions:{type:'ARRAY',items:{type:'STRING'}},readable:{type:'BOOLEAN'}}};
+class GeminiHttpError extends Error{constructor(public status:number,public detail:string){super('GEMINI_HTTP');}}
+export function isGeminiEndpoint(baseURL?:string){return Boolean(baseURL&&/generativelanguage\.googleapis\.com/i.test(baseURL));}
+export function classifyGeminiError(error:unknown):string{
+  if(error instanceof Error&&error.name==='AbortError')return 'API_TIMEOUT';
+  if(!(error instanceof GeminiHttpError))return 'API_FAILURE';
+  const d=error.detail.toLowerCase();
+  if(error.status===401||(error.status===400&&(d.includes('api key')||d.includes('api_key'))))return 'INVALID_KEY';
+  if(error.status===403)return 'MODEL_ACCESS';
+  if(error.status===404)return 'MODEL_NOT_FOUND';
+  if(error.status===429)return d.includes('billing')?'API_CREDITS':'RATE_LIMIT';
+  return 'API_FAILURE';
+}
+async function callGemini(o:{apiKey:string;model:string;mime:string;b64:string;lang:string}):Promise<string>{
+  const ctrl=new AbortController();const timer=setTimeout(()=>ctrl.abort(),45_000);
+  try{
+    const url=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(o.model.replace(/^models\//,''))}:generateContent`;
+    const r=await fetch(url,{method:'POST',signal:ctrl.signal,headers:{'content-type':'application/json','x-goog-api-key':o.apiKey},body:JSON.stringify({
+      systemInstruction:{parts:[{text:o.lang==='uz'?uzPrompt:ruPrompt}]},
+      contents:[{role:'user',parts:[{text:o.lang==='uz'?'Hujjatni tahlil qiling. Noaniq joylarni o‘qib bo‘lmagan deb belgilang.':'Разберите документ. Нечитаемые места явно отметьте как неразборчивые.'},{inlineData:{mimeType:o.mime,data:o.b64}}]}],
+      generationConfig:{responseMimeType:'application/json',responseSchema:geminiSchema,maxOutputTokens:4096}
+    })});
+    const body=await r.text();
+    if(!r.ok){console.error('Gemini error',r.status,body.slice(0,300));throw new GeminiHttpError(r.status,body.slice(0,500));}
+    const data=JSON.parse(body) as {candidates?:{content?:{parts?:{text?:string;thought?:boolean}[]};finishReason?:string}[]};
+    const parts=data.candidates?.[0]?.content?.parts??[];
+    return parts.filter(x=>!x.thought&&typeof x.text==='string').map(x=>x.text).join('');
+  }finally{clearTimeout(timer);}
+}
+
 app.get('/api/health',(_req,res)=>res.json({ok:true,ai:{gatewayKey:Boolean(process.env.NETLIFY_AI_GATEWAY_KEY),gatewayUrl:Boolean(process.env.NETLIFY_AI_GATEWAY_URL),openaiKey:Boolean(process.env.OPENAI_API_KEY),openaiBaseUrl:Boolean(process.env.OPENAI_BASE_URL)}}));
 app.post('/api/analyze',ipLimit,(req,res)=>{
   const lang=langs.safeParse(req.query.lang).success?String(req.query.lang):'ru';
@@ -83,12 +115,18 @@ app.post('/api/analyze',ipLimit,(req,res)=>{
       if(!withinBudget()){res.status(429).json({error:errorText('BUDGET',lang)});return;}
       const model=process.env.OPENAI_MODEL||'gpt-6-luna'; const ai=new OpenAI({...aiConfig,timeout:45_000,maxRetries:0});
       const isPdf=f.mimetype==='application/pdf';const b64=buffer.toString('base64');
-      const response=await ai.responses.create({model,store:false,max_output_tokens:1000,instructions:lang==='uz'?uzPrompt:ruPrompt,input:[{role:'user',content:[{type:'input_text',text:lang==='uz'?'Hujjatni tahlil qiling. Noaniq joylarni o‘qib bo‘lmagan deb belgilang.':'Разберите документ. Нечитаемые места явно отметьте как неразборчивые.'},isPdf?{type:'input_file',filename:'document.pdf',file_data:`data:application/pdf;base64,${b64}`}:{type:'input_image',image_url:`data:image/jpeg;base64,${b64}`,detail:'high'}]}],text:{format:{type:'json_schema',name:'document_explanation',strict:true,schema}}});
+      let outputText:string;
+      if(isGeminiEndpoint(aiConfig.baseURL)){
+        outputText=await callGemini({apiKey:aiConfig.apiKey,model,mime:isPdf?'application/pdf':'image/jpeg',b64,lang});
+      }else{
+        const response=await ai.responses.create({model,store:false,max_output_tokens:1000,instructions:lang==='uz'?uzPrompt:ruPrompt,input:[{role:'user',content:[{type:'input_text',text:lang==='uz'?'Hujjatni tahlil qiling. Noaniq joylarni o‘qib bo‘lmagan deb belgilang.':'Разберите документ. Нечитаемые места явно отметьте как неразборчивые.'},isPdf?{type:'input_file',filename:'document.pdf',file_data:`data:application/pdf;base64,${b64}`}:{type:'input_image',image_url:`data:image/jpeg;base64,${b64}`,detail:'high'}]}],text:{format:{type:'json_schema',name:'document_explanation',strict:true,schema}}});
+        outputText=response.output_text;
+      }
       addEstimate();
-      let parsed:unknown;try{parsed=JSON.parse(response.output_text)}catch{res.status(502).json({error:errorText('MODEL_RESPONSE',lang)});return;}
+      let parsed:unknown;try{parsed=JSON.parse(outputText)}catch{res.status(502).json({error:errorText('MODEL_RESPONSE',lang)});return;}
       const obj=parsed as Record<string,unknown>;if(typeof obj.readable!=='boolean'||!Array.isArray(obj.actions)){res.status(502).json({error:errorText('API_FAILURE',lang)});return;}
       res.json({documentType:clean(obj.documentType,120),sender:clean(obj.sender,200),amount:clean(obj.amount,100),deadline:clean(obj.deadline,100),explanation:clean(obj.explanation),actions:obj.actions.slice(0,8).map(x=>clean(x,300)),readable:obj.readable});
-    }catch(error){const code=classifyOpenAIError(error);res.status(502).json({error:errorText(code,lang)});}finally{buffer=undefined; if(req.file) req.file.buffer=Buffer.alloc(0); delete req.file;}
+    }catch(error){const code=error instanceof GeminiHttpError||(error instanceof Error&&error.name==='AbortError')?classifyGeminiError(error):classifyOpenAIError(error);res.status(502).json({error:errorText(code,lang)});}finally{buffer=undefined; if(req.file) req.file.buffer=Buffer.alloc(0); delete req.file;}
   });
 });
 app.use('/api',(req,res)=>res.status(404).json({error:req.query.lang==='uz'?'API manzili topilmadi.':'Адрес API не найден.'}));
