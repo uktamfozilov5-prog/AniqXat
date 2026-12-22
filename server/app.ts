@@ -38,6 +38,20 @@ const uzPrompt=`Siz kvitansiya va rasmiy xatlarni oddiy, tushunarli o‘zbek til
 const clean=(v:unknown,max=1800)=>typeof v==='string'?v.trim().slice(0,max):'';
 function errorText(code:string,lang:string){const uz=lang==='uz';const m:Record<string,[string,string]>={API_KEY:['Сервис пока не настроен: добавьте OPENAI_API_KEY на сервере.','Xizmat sozlanmagan: serverga OPENAI_API_KEY qo‘shing.'],INVALID_KEY:['OpenAI отклонил API-ключ. Проверьте значение OPENAI_API_KEY в Netlify.','OpenAI API kalitini qabul qilmadi. Netlify dagi OPENAI_API_KEY qiymatini tekshiring.'],API_CREDITS:['OpenAI не принял запрос из-за лимита или оплаты. Проверьте Usage и Billing проекта API.','OpenAI limit yoki to‘lov sababli so‘rovni rad etdi. API loyihasidagi Usage va Billing bo‘limlarini tekshiring.'],MODEL_ACCESS:['У API-проекта нет доступа к модели. Проверьте настройки проекта OpenAI.','API loyihasida modelga ruxsat yo‘q. OpenAI loyiha sozlamalarini tekshiring.'],MODEL_NOT_FOUND:['Модель не найдена. Проверьте переменную OPENAI_MODEL в Netlify.','Model topilmadi. Netlify dagi OPENAI_MODEL qiymatini tekshiring.'],API_TIMEOUT:['Анализ занял слишком много времени. Попробуйте фото или PDF покороче.','Tahlil juda uzoq davom etdi. Qisqaroq rasm yoki PDF ni sinab ko‘ring.'],API_FAILURE:['OpenAI временно не ответил. Попробуйте позже.','OpenAI vaqtincha javob bermadi. Keyinroq urinib ko‘ring.'],MODEL_RESPONSE:['Модель вернула пустой или неподходящий ответ. Попробуйте ещё раз.','Model bo‘sh yoki mos kelmagan javob qaytardi. Qayta urinib ko‘ring.'],BUDGET:['Дневной лимит анализа исчерпан. Попробуйте завтра.','Kunlik tahlil limiti tugadi. Ertaga urinib ko‘ring.'],PDF:['PDF повреждён или не читается.','PDF buzilgan yoki o‘qib bo‘lmadi.'],PAGES:['В PDF можно загрузить не более 2 страниц.','PDF ko‘pi bilan 2 sahifadan iborat bo‘lishi kerak.'],TYPE:['Поддерживаются только JPG, PNG и PDF.','Faqat JPG, PNG va PDF qabul qilinadi.'],FILE:['Файл не прошёл проверку. Попробуйте другой файл.','Fayl tekshiruvdan o‘tmadi. Boshqa faylni sinab ko‘ring.'],RATE_LIMIT:['Слишком много запросов. Подождите минуту.','So‘rovlar ko‘p. Bir daqiqa kuting.']};return (m[code]??['Не удалось обработать файл. Попробуйте ещё раз.','Faylni ishlab bo‘lmadi. Qayta urinib ko‘ring.'])[uz?1:0];}
 
+export function classifyOpenAIError(error:unknown):string{
+  if(error instanceof APIConnectionTimeoutError)return 'API_TIMEOUT';
+  if(!(error instanceof APIError))return 'API_FAILURE';
+  if(error.status===401)return 'INVALID_KEY';
+  if(error.status===403)return 'MODEL_ACCESS';
+  if(error.status===404)return 'MODEL_NOT_FOUND';
+  if(error.status===429){
+    const details=typeof error.error==='object'&&error.error!==null?error.error as Record<string,unknown>:{};
+    const hint=[error.code,error.type,details.code,details.type].filter(x=>typeof x==='string').join(' ').toLowerCase();
+    return hint.includes('rate_limit')?'RATE_LIMIT':'API_CREDITS';
+  }
+  return 'API_FAILURE';
+}
+
 app.get('/api/health',(_req,res)=>res.json({ok:true}));
 app.post('/api/analyze',ipLimit,(req,res)=>{
   const lang=langs.safeParse(req.query.lang).success?String(req.query.lang):'ru';
@@ -64,7 +78,7 @@ app.post('/api/analyze',ipLimit,(req,res)=>{
       let parsed:unknown;try{parsed=JSON.parse(response.output_text)}catch{res.status(502).json({error:errorText('MODEL_RESPONSE',lang)});return;}
       const obj=parsed as Record<string,unknown>;if(typeof obj.readable!=='boolean'||!Array.isArray(obj.actions)){res.status(502).json({error:errorText('API_FAILURE',lang)});return;}
       res.json({documentType:clean(obj.documentType,120),sender:clean(obj.sender,200),amount:clean(obj.amount,100),deadline:clean(obj.deadline,100),explanation:clean(obj.explanation),actions:obj.actions.slice(0,8).map(x=>clean(x,300)),readable:obj.readable});
-    }catch(error){const code=error instanceof APIConnectionTimeoutError?'API_TIMEOUT':error instanceof APIError?error.status===401?'INVALID_KEY':error.status===429?'API_CREDITS':error.status===403?'MODEL_ACCESS':error.status===404?'MODEL_NOT_FOUND':error.status&&error.status>=500?'API_FAILURE':'API_FAILURE':'API_FAILURE';res.status(502).json({error:errorText(code,lang)});}finally{buffer=undefined; if(req.file) req.file.buffer=Buffer.alloc(0); delete req.file;}
+    }catch(error){const code=classifyOpenAIError(error);res.status(502).json({error:errorText(code,lang)});}finally{buffer=undefined; if(req.file) req.file.buffer=Buffer.alloc(0); delete req.file;}
   });
 });
 app.use('/api',(req,res)=>res.status(404).json({error:req.query.lang==='uz'?'API manzili topilmadi.':'Адрес API не найден.'}));

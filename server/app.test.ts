@@ -1,13 +1,20 @@
 import {describe,it,expect,vi,afterEach} from 'vitest';
 import request from 'supertest';
 import {PDFDocument} from 'pdf-lib';
+import {APIError} from 'openai';
 import {readdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {app} from './app.js';
+import {app,classifyOpenAIError} from './app.js';
 
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/2ioAAAAASUVORK5CYII=','base64');
 afterEach(()=>vi.unstubAllEnvs());
 describe('document upload lifecycle',()=>{
+  it('distinguishes OpenAI rate limits from exhausted API credits',()=>{
+    const rate=new APIError(429,{code:'rate_limit_exceeded'},'rate limit',new Headers());
+    const quota=new APIError(429,{code:'insufficient_quota'},'quota',new Headers());
+    expect(classifyOpenAIError(rate)).toBe('RATE_LIMIT');
+    expect(classifyOpenAIError(quota)).toBe('API_CREDITS');
+  });
   it('accepts an image through memory storage and rejects it clearly when no secret is configured',async()=>{
     vi.stubEnv('OPENAI_API_KEY','');
     const before=readdirSync(tmpdir()).sort();
