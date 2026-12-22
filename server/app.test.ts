@@ -4,10 +4,21 @@ import {PDFDocument} from 'pdf-lib';
 import {APIError} from 'openai';
 import {readdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {app,classifyOpenAIError} from './app.js';
+import {app,aiConfiguration,classifyOpenAIError} from './app.js';
 
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/2ioAAAAASUVORK5CYII=','base64');
 afterEach(()=>vi.unstubAllEnvs());
+describe('AI provider configuration',()=>{
+  it('prefers Netlify AI Gateway credentials when available',()=>{
+    expect(aiConfiguration({NETLIFY_AI_GATEWAY_KEY:'gateway-key',NETLIFY_AI_GATEWAY_URL:'https://gateway.test',OPENAI_API_KEY:'direct-key'} as NodeJS.ProcessEnv)).toEqual({apiKey:'gateway-key',baseURL:'https://gateway.test'});
+  });
+  it('uses a direct OpenAI key for local development',()=>{
+    expect(aiConfiguration({OPENAI_API_KEY:'local-key'} as NodeJS.ProcessEnv)).toEqual({apiKey:'local-key'});
+  });
+  it('reports missing configuration if neither provider is configured',()=>{
+    expect(aiConfiguration({} as NodeJS.ProcessEnv)).toBeNull();
+  });
+});
 describe('document upload lifecycle',()=>{
   it('distinguishes OpenAI rate limits from exhausted API credits',()=>{
     const rate=new APIError(429,{code:'rate_limit_exceeded'},'rate limit',new Headers());
