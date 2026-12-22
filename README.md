@@ -35,3 +35,8 @@ Privacy and terms pages are included. The contact page currently says the owner'
 ## Validation
 
 Run `npm test` and `npm run build`. Test the actual analysis flow on a deployed site with Netlify AI Gateway enabled and genuine JPG, PNG, and PDF inputs. Free-tier availability is limited by the account's remaining monthly credits and Gateway rate limits.
+
+
+## Telegram bot token
+
+TELEGRAM_BOT_TOKEN is a server-only secret for bot-side integration. It is not used by the static Mini App frontend. Keep it in the ignored local .env or add it in Netlify project environment variables; never expose it through a VITE_* variable.
