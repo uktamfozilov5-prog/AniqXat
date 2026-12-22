@@ -7,7 +7,7 @@ import { PDFDocument } from 'pdf-lib';
 import sharp from 'sharp';
 import { z } from 'zod';
 
-const MAX_BYTES = 3 * 1024 * 1024;
+const MAX_BYTES = 4 * 1024 * 1024;
 const langs = z.enum(['ru','uz']);
 const upload = multer({storage:multer.memoryStorage(),limits:{fileSize:MAX_BYTES,files:1,fields:1,parts:2},fileFilter(_req,file,cb){
   if(['image/jpeg','image/png','application/pdf'].includes(file.mimetype)) cb(null,true); else cb(new Error('UNSUPPORTED_FILE'));

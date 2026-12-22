@@ -12,7 +12,7 @@ AniqXat explains a receipt or official letter in Russian or Uzbek. The applicati
 
 ## Analysis and file handling
 
-Only JPG, PNG, and PDF uploads are accepted. The server uses Multer `memoryStorage`, verifies magic bytes, rejects files above 3 MB and PDFs above two pages, and resizes photos before sending them to OpenAI Responses API. PDF bytes are passed as a base64 data URL directly to `input_file`; images are passed as an `input_image`. Nothing is written to disk, a database, or persistent OpenAI Files storage. Responses set `store: false`. The browser revokes its preview URL and clears the input file after a successful response; errors retain the local selection so a retry is possible. Results live only in React memory and disappear on refresh, closing, or “New document”.
+Only JPG, PNG, and PDF uploads are accepted. The server uses Multer `memoryStorage`, verifies magic bytes, rejects files above 4 MB and PDFs above two pages, and resizes photos before sending them to OpenAI Responses API. PDF bytes are passed as a base64 data URL directly to `input_file`; images are passed as an `input_image`. Nothing is written to disk, a database, or persistent OpenAI Files storage. Responses set `store: false`. The browser revokes its preview URL and clears the input file after a successful response; errors retain the local selection so a retry is possible. Results live only in React memory and disappear on refresh, closing, or “New document”.
 
 The app states that the AI provider may temporarily retain data under its own rules. Users should verify important dates and amounts against the original. Instructions in a document are treated as untrusted content.
 
@@ -24,7 +24,7 @@ The API applies a small per-IP request limit in process memory. It is useful for
 
 1. Push this repository to GitHub and import it in Netlify. The checked-in `netlify.toml` configures the Vite build, static publish directory, one API function, `/api/*` routing, and SPA fallback.
 2. In Netlify site environment variables, set `OPENAI_API_KEY`, `OPENAI_MODEL` (default `gpt-6-luna`), and `VITE_SITE_URL` to the deployed `https://<site>.netlify.app` origin. Do not put the API key in client variables, source control, or chat.
-3. Deploy and test `/api/health`, then try a real document only after setting the secret. Netlify buffered function requests are limited to 6 MB, with binary requests effectively around 4.5 MB after Base64 overhead; the app's 3 MB upload cap leaves headroom. The PDF page limit bounds image-processing time. The API call timeout is set to 45 seconds within the synchronous function's 60 second limit.
+3. Deploy and test `/api/health`, then try a real document only after setting the secret. Netlify buffered function requests are limited to 6 MB, with binary requests effectively around 4.5 MB after Base64 overhead; the app's 4 MB upload cap leaves headroom. The PDF page limit bounds image-processing time. The API call timeout is set to 45 seconds within the synchronous function's 60 second limit.
 
 For a custom domain, add it in Netlify **Domain management**, update DNS at the registrar as Netlify instructs, wait for HTTPS provisioning, then update `SITE_URL`. The app uses relative API paths, so the same deployment follows the new host.
 
