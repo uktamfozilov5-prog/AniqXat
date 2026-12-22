@@ -13,7 +13,8 @@ describe('document upload lifecycle',()=>{
     const before=readdirSync(tmpdir()).sort();
     const r=await request(app).post('/api/analyze?lang=ru').attach('document',png,{filename:'receipt.png',contentType:'image/png'});
     expect(r.status).toBe(503);expect(r.body.error).toMatch(/OPENAI_API_KEY/);
-    expect(readdirSync(tmpdir()).sort()).toEqual(before);
+    const existing=new Set(before);
+    expect(readdirSync(tmpdir()).filter(name=>!existing.has(name))).toEqual([]);
   });
   it('rejects a file with a misleading MIME type',async()=>{
     const r=await request(app).post('/api/analyze').attach('document',Buffer.from('not a png'),{filename:'x.png',contentType:'image/png'});
@@ -27,5 +28,11 @@ describe('document upload lifecycle',()=>{
   it('rejects unsupported types before AI processing',async()=>{
     const r=await request(app).post('/api/analyze').attach('document',Buffer.from('plain'),{filename:'note.txt',contentType:'text/plain'});
     expect([400,415]).toContain(r.status);
+  });
+  it('returns a localized message when the IP request limit is reached',async()=>{
+    const ip='203.0.113.42';
+    for(let i=0;i<10;i++) await request(app).post('/api/analyze?lang=uz').set('x-forwarded-for',ip);
+    const r=await request(app).post('/api/analyze?lang=uz').set('x-forwarded-for',ip);
+    expect(r.status).toBe(429);expect(r.body.error).toContain('So‘rovlar ko‘p');
   });
 });

@@ -22,7 +22,7 @@ const rateWindows = new Map<string,WindowEntry>();
 function ipLimit(req:Request,res:express.Response,next:express.NextFunction){
   const now=Date.now(); if(rateWindows.size>10000) for(const [k,v] of rateWindows) if(v.expires<now) rateWindows.delete(k);
   const key=req.ip??'unknown'; const current=rateWindows.get(key);
-  if(current&&current.expires>now&&current.hits>=5){res.status(429).json({error:'RATE_LIMIT'});return;}
+  if(current&&current.expires>now&&current.hits>=10){res.status(429).json({error:errorText('RATE_LIMIT',String(req.query.lang??'ru'))});return;}
   rateWindows.set(key,current&&current.expires>now?{hits:current.hits+1,expires:current.expires}:{hits:1,expires:now+60_000});next();
 }
 const dailyCap=Number(process.env.DAILY_SPEND_LIMIT_USD??5);
