@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildReply, handler, parseCommand } from './telegram.js';
+import { buildReply, handler, parseCommand } from '../netlify/functions/telegram.js';
 
 afterEach(() => {
   vi.unstubAllEnvs();
