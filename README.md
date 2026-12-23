@@ -40,3 +40,9 @@ Run `npm test` and `npm run build`. Test the actual analysis flow on a deployed 
 ## Telegram bot token
 
 TELEGRAM_BOT_TOKEN is a server-only secret for bot-side integration. It is not used by the static Mini App frontend. Keep it in the ignored local .env or add it in Netlify project environment variables; never expose it through a VITE_* variable.
+
+## Telegram bot
+
+Users can send a photo or a PDF (up to 2 pages) straight to the bot. The `telegram` function downloads the file through the Bot API, runs the same analysis as `/api/analyze` (`server/analyze.ts`), and replies with the explanation and a button that opens the Mini App. Repeated webhook deliveries are ignored, and each chat is limited to 5 analyses per 10 minutes per function instance. `/start`, `/help` and `/privacy` are supported in Russian and Uzbek.
+
+Run `bash scripts/setup-telegram-bot.sh` once to set the command menu, the bot descriptions and the Mini App menu button. It reads only `TELEGRAM_BOT_TOKEN` (and optional `SITE_URL`) from `.env` and does not touch the webhook.

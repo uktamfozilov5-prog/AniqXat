@@ -1,4 +1,6 @@
 export type TelegramWebApp = {
+  initData?: string;
+  platform?: string;
   ready?: () => void;
   expand?: () => void;
   setHeaderColor?: (color: string) => void;
@@ -33,9 +35,15 @@ export function getTelegramWebApp(): TelegramWebApp | undefined {
   }
 }
 
+function activeWebApp(): TelegramWebApp | undefined {
+  const tg = getTelegramWebApp();
+  if (!tg) return undefined;
+  return tg.initData || (tg.platform && tg.platform !== 'unknown') ? tg : undefined;
+}
+
 export function isTelegram(): boolean {
   try {
-    return Boolean(getTelegramWebApp());
+    return Boolean(activeWebApp());
   } catch {
     return false;
   }
@@ -43,7 +51,7 @@ export function isTelegram(): boolean {
 
 export function initTelegram(): void {
   try {
-    const tg = getTelegramWebApp();
+    const tg = activeWebApp();
     if (!tg) return;
     tg.ready?.();
     tg.expand?.();
@@ -65,7 +73,7 @@ export function telegramLanguage(): 'ru' | 'uz' {
 
 export function setTelegramClosingConfirmation(enabled: boolean): void {
   try {
-    const tg = getTelegramWebApp();
+    const tg = activeWebApp();
     if (!tg) return;
     if (enabled) tg.enableClosingConfirmation?.();
     else tg.disableClosingConfirmation?.();
@@ -76,7 +84,7 @@ export function setTelegramClosingConfirmation(enabled: boolean): void {
 
 export function setTelegramBackButton(visible: boolean, onBack: () => void): void {
   try {
-    const button = getTelegramWebApp()?.BackButton;
+    const button = activeWebApp()?.BackButton;
     if (!button) return;
     if (visible) {
       button.onClick?.(onBack);
@@ -92,7 +100,7 @@ export function setTelegramBackButton(visible: boolean, onBack: () => void): voi
 
 export function openTelegramExternalLink(url: string): boolean {
   try {
-    const tg = getTelegramWebApp();
+    const tg = activeWebApp();
     if (!tg || !tg.openLink) return false;
     tg.openLink(url);
     return true;
@@ -103,7 +111,7 @@ export function openTelegramExternalLink(url: string): boolean {
 
 export function openTelegramShareLink(url: string): boolean {
   try {
-    const tg = getTelegramWebApp();
+    const tg = activeWebApp();
     if (!tg || !tg.openTelegramLink) return false;
     tg.openTelegramLink(url);
     return true;
