@@ -1,4 +1,6 @@
 import express, { type Request } from 'express';
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import multer from 'multer';
 import helmet from 'helmet';
 import { z } from 'zod';
@@ -75,5 +77,18 @@ app.post('/api/analyze', ipLimit, (req, res) => {
 });
 
 app.use('/api', (req, res) => res.status(404).json({ error: req.query.lang === 'uz' ? 'API manzili topilmadi.' : 'Адрес API не найден.' }));
+
+
+// Render runs this Express server directly, so serve the Vite build as well as the API.
+// Keep this after /api routes so API requests never fall through to the SPA.
+const distDir = resolve(process.cwd(), 'dist');
+app.use(express.static(distDir));
+app.get('/{*path}', async (_req, res, next) => {
+  try {
+    res.type('html').send(await readFile(resolve(distDir, 'index.html'), 'utf8'));
+  } catch (error) {
+    next(error);
+  }
+});
 
 export { app };
