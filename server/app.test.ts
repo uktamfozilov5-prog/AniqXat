@@ -22,6 +22,24 @@ describe('AI provider configuration',()=>{
     expect(aiConfiguration({} as NodeJS.ProcessEnv)).toBeNull();
   });
 });
+describe('Render deployment',()=>{
+  it('allows the Telegram SDK, photo previews and Telegram Web embedding',async()=>{
+    const r=await request(app).get('/api/health');const csp=r.headers['content-security-policy'];
+    expect(csp).toMatch(/script-src 'self' https:\/\/telegram\.org/);expect(csp).toMatch(/img-src[^;]*blob:/);
+    expect(csp).toMatch(/frame-ancestors[^;]*https:\/\/web\.telegram\.org/);expect(r.headers['x-frame-options']).toBeUndefined();
+  });
+  it('switches to a fallback Gemini model when the configured one is overloaded',async()=>{
+    vi.stubEnv('NETLIFY_AI_GATEWAY_KEY','');vi.stubEnv('OPENAI_API_KEY','k');vi.stubEnv('OPENAI_MODEL','busy-model');
+    vi.stubEnv('OPENAI_BASE_URL','https://generativelanguage.googleapis.com/v1beta/openai/');
+    const result={documentType:'Квитанция',sender:'',amount:'',deadline:'',explanation:'ok',actions:[],readable:true};
+    const fetchMock=vi.spyOn(globalThis,'fetch').mockImplementation(async url=>String(url).includes('busy-model')?new Response('overloaded',{status:503}):new Response(JSON.stringify({candidates:[{content:{parts:[{text:JSON.stringify(result)}]}}]})));
+    try{
+      const r=await request(app).post('/api/analyze?lang=ru').attach('document',png,{filename:'receipt.png',contentType:'image/png'});
+      expect(r.status).toBe(200);expect(r.body.documentType).toBe('Квитанция');
+      expect(fetchMock.mock.calls.map(c=>String(c[0]).match(/models\/([^:]+)/)?.[1])).toEqual(['busy-model','gemini-3.5-flash-lite']);
+    }finally{fetchMock.mockRestore()}
+  });
+});
 describe('document upload lifecycle',()=>{
   it('distinguishes OpenAI rate limits from exhausted API credits',()=>{
     const rate=new APIError(429,{code:'rate_limit_exceeded'},'rate limit',new Headers());

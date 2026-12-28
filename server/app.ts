@@ -22,7 +22,19 @@ const upload = multer({
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
-app.use(helmet({ frameguard: { action: 'deny' }, crossOriginResourcePolicy: { policy: 'same-site' } }));
+// Express also serves the page on Render, so the policy must allow the Telegram SDK,
+// blob: photo previews, and embedding in Telegram Web. frame-ancestors replaces X-Frame-Options.
+app.use(helmet({
+  frameguard: false,
+  crossOriginResourcePolicy: { policy: 'same-site' },
+  contentSecurityPolicy: {
+    directives: {
+      scriptSrc: ["'self'", 'https://telegram.org'],
+      imgSrc: ["'self'", 'data:', 'blob:'],
+      frameAncestors: ["'self'", 'https://web.telegram.org', 'https://*.telegram.org'],
+    },
+  },
+}));
 app.use((_req, res, next) => {
   res.setHeader('Cache-Control', 'no-store, max-age=0');
   res.setHeader('Pragma', 'no-cache');

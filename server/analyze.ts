@@ -92,9 +92,39 @@ export function classifyGeminiError(error: unknown): string {
   return 'API_FAILURE';
 }
 
+// Three attempts of 15 s stay within the 45 s budget of one analysis.
+const GEMINI_TIMEOUT_MS = 15_000;
+const GEMINI_FALLBACKS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
+const GEMINI_COOLDOWN_MS = 10 * 60_000;
+const geminiCooldown = new Map<string, number>();
+
+// Overloaded or missing models can be replaced by another one; a bad key or request cannot.
+function canFallBack(error: unknown): boolean {
+  if (error instanceof GeminiHttpError) return error.status === 404 || error.status === 429 || error.status >= 500;
+  return error instanceof Error && error.name === 'AbortError';
+}
+
+async function callGeminiWithFallback(o: { apiKey: string; model: string; mime: string; b64: string; lang: Lang }): Promise<string> {
+  const now = Date.now();
+  const models = [...new Set([o.model.replace(/^models\//, ''), ...GEMINI_FALLBACKS])];
+  const ready = models.filter(m => (geminiCooldown.get(m) ?? 0) <= now);
+  let lastError: unknown;
+  for (const model of ready.length ? ready : models) {
+    try {
+      return await callGemini({ ...o, model });
+    } catch (error) {
+      if (!canFallBack(error)) throw error;
+      console.error(`Gemini model ${model} unavailable:`, classifyGeminiError(error));
+      geminiCooldown.set(model, Date.now() + GEMINI_COOLDOWN_MS);
+      lastError = error;
+    }
+  }
+  throw lastError;
+}
+
 async function callGemini(o: { apiKey: string; model: string; mime: string; b64: string; lang: Lang }): Promise<string> {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 45_000);
+  const timer = setTimeout(() => ctrl.abort(), GEMINI_TIMEOUT_MS);
   try {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(o.model.replace(/^models\//, ''))}:generateContent`;
     const r = await fetch(url, {
@@ -168,7 +198,7 @@ export async function analyzeDocument(input: Buffer, mime: DocumentMime, lang: L
   let outputText: string;
   try {
     if (gemini) {
-      outputText = await callGemini({ apiKey: aiConfig.apiKey, model, mime: isPdf ? 'application/pdf' : 'image/jpeg', b64, lang });
+      outputText = await callGeminiWithFallback({ apiKey: aiConfig.apiKey, model, mime: isPdf ? 'application/pdf' : 'image/jpeg', b64, lang });
     } else {
       const ai = new OpenAI({ ...aiConfig, timeout: 45_000, maxRetries: 0 });
       const response = await ai.responses.create({
