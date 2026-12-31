@@ -46,3 +46,20 @@ TELEGRAM_BOT_TOKEN is a server-only secret for bot-side integration. It is not u
 Users can send a photo or a PDF (up to 2 pages) straight to the bot. The `telegram` function downloads the file through the Bot API, runs the same analysis as `/api/analyze` (`server/analyze.ts`), and replies with the explanation and a button that opens the Mini App. Repeated webhook deliveries are ignored, and each chat is limited to 5 analyses per 10 minutes per function instance. `/start`, `/help` and `/privacy` are supported in Russian and Uzbek.
 
 Run `bash scripts/setup-telegram-bot.sh` once to set the command menu, the bot descriptions and the Mini App menu button. It reads only `TELEGRAM_BOT_TOKEN` (and optional `SITE_URL`) from `.env` and does not touch the webhook.
+
+## CoddyCamp — CI/CD practice
+
+This branch has a dedicated GitHub Actions workflow for the AniqXat project:
+- a Node.js 22 / 24 matrix runs two parallel jobs;
+- setup-node caches npm downloads; npm ci installs locked dependencies;
+- the project is built and tested, plus a JWT signature smoke test uses the repository Actions secret JWT_SECRET;
+- secret values must never be committed or printed.
+
+### CI results (record actual run timings)
+
+| Node | First npm ci | Second npm ci | Cache hit (second run) |
+| --- | --- | --- | --- |
+| 22 | pending | pending | pending |
+| 24 | pending | pending | pending |
+
+Run links will be added after the jobs complete.

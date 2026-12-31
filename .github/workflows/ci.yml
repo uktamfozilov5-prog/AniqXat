@@ -1,0 +1,42 @@
+name: AniqXat CI
+on:
+  push:
+    branches: [coddycamp-nestjs-ci]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    name: Node ${{ matrix.node-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Node and npm cache
+        id: setup-node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+      - name: Report cache result
+        run: |
+          echo "npm cache hit: ${{ steps.setup-node.outputs.cache-hit }}"
+      - name: Install locked packages
+        run: npm ci
+      - name: Build the app
+        run: npm run build
+      - name: Run project tests
+        run: npm test
+      - name: JWT secret smoke test
+        env:
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+        run: |
+          if [ -z "${JWT_SECRET:-}" ]; then
+            echo "JWT_SECRET is missing. Configure the repository Actions secret."
+            exit 1
+          fi
+          echo "::add-mask::$JWT_SECRET"
+          node --test .github/ci/jwt-smoke.mjs
